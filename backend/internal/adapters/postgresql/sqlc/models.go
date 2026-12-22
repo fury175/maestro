@@ -88,13 +88,14 @@ type JobCredential struct {
 }
 
 type Workflow struct {
-	ID          int64              `json:"id"`
-	UserID      string             `json:"user_id"`
-	Title       string             `json:"title"`
-	Description pgtype.Text        `json:"description"`
-	Note        pgtype.Text        `json:"note"`
-	Meta        map[string]any     `json:"meta"`
-	IsDeleted   bool               `json:"is_deleted"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	ID             int64              `json:"id"`
+	UserID         string             `json:"user_id"`
+	Title          string             `json:"title"`
+	Description    pgtype.Text        `json:"description"`
+	OrganizationID pgtype.Text        `json:"organization_id"`
+	Note           pgtype.Text        `json:"note"`
+	Meta           map[string]any     `json:"meta"`
+	IsDeleted      bool               `json:"is_deleted"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 }

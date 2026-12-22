@@ -262,7 +262,7 @@ go vet ./...
 
 ## Current limitations / TODOs
 
-- **No auth** — every query hardcodes `user_id = "test-1"`; requests are not authenticated and there is no per-user isolation yet (marked with `TODO` in services).
+- **Auth** — all `/api/v1` routes sit behind `auth.AuthMiddleware` (JWT verified against the Hono auth service's JWKS endpoint); handlers read `auth.UserID(ctx)` and pass it into services, so every query is scoped per user. No more hardcoded `test-1`.
 - **No key rotation** — `key_version` is fixed at `1`; rotation is stubbed in schema/queries but not implemented.
 - **No tests yet** — no `_test.go` files exist so far.
 - **No worker** — job status transitions are API-driven; the queued-index hints at a future `FOR UPDATE SKIP LOCKED` worker, but nothing consumes the queue yet.

@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/fury175/maestro/backend/internal/apperrors"
+	"github.com/fury175/maestro/backend/internal/auth"
 )
 
 type Handler struct {
@@ -16,10 +17,11 @@ func NewHandler(service Service) *Handler {
 }
 
 func (h *Handler) GetCredentials(ctx context.Context, args *GetCredentialsParams) (*ListCredentialsResponse, error) {
+	userID := auth.UserID(ctx)
 	// links in the response are built from the current request URL
 	baseUrl := apperrors.GetHumaCtx(ctx).URL()
 
-	page, err := h.service.GetCredentials(ctx, *args, &baseUrl)
+	page, err := h.service.GetCredentials(ctx, userID, *args, &baseUrl)
 	if err != nil {
 		return nil, apperrors.InternalServerError(ctx, err)
 	}
@@ -28,7 +30,8 @@ func (h *Handler) GetCredentials(ctx context.Context, args *GetCredentialsParams
 }
 
 func (h *Handler) CreateCredential(ctx context.Context, args *CreateCredentialPayload) (*CreateCredentialResponse, error) {
-	creds, err := h.service.CreateCredential(ctx, *args)
+	userID := auth.UserID(ctx)
+	creds, err := h.service.CreateCredential(ctx, userID, *args)
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrCredentialExists):
@@ -42,7 +45,8 @@ func (h *Handler) CreateCredential(ctx context.Context, args *CreateCredentialPa
 }
 
 func (h *Handler) GetCredential(ctx context.Context, args *GetCredentialParam) (*GetCredentialResponse, error) {
-	cred, err := h.service.GetCredential(ctx, *args)
+	userID := auth.UserID(ctx)
+	cred, err := h.service.GetCredential(ctx, userID, *args)
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrCredentialNotFound):
@@ -56,7 +60,8 @@ func (h *Handler) GetCredential(ctx context.Context, args *GetCredentialParam) (
 }
 
 func (h *Handler) UpdateCredential(ctx context.Context, args *UpdateCredentialPayload) (*UpdateCredentialResponse, error) {
-	row, err := h.service.UpdateCredential(ctx, *args)
+	userID := auth.UserID(ctx)
+	row, err := h.service.UpdateCredential(ctx, userID, *args)
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrCredentialNotFound):
@@ -72,7 +77,8 @@ func (h *Handler) UpdateCredential(ctx context.Context, args *UpdateCredentialPa
 }
 
 func (h *Handler) DeleteCredential(ctx context.Context, args *DeleteCredentialParam) (*DeleteCredentialResponse, error) {
-	if err := h.service.DeleteCredential(ctx, *args); err != nil {
+	userID := auth.UserID(ctx)
+	if err := h.service.DeleteCredential(ctx, userID, *args); err != nil {
 		switch {
 		case errors.Is(err, ErrCredentialNotFound):
 			return nil, apperrors.NotFoundError(ctx, err)
@@ -87,7 +93,8 @@ func (h *Handler) DeleteCredential(ctx context.Context, args *DeleteCredentialPa
 }
 
 func (h *Handler) RestoreCredential(ctx context.Context, args *RestoreCredentialParam) (*RestoreCredentialResponse, error) {
-	if err := h.service.RestoreCredential(ctx, *args); err != nil {
+	userID := auth.UserID(ctx)
+	if err := h.service.RestoreCredential(ctx, userID, *args); err != nil {
 		switch {
 		case errors.Is(err, ErrCredentialNotFound):
 			return nil, apperrors.NotFoundError(ctx, err)

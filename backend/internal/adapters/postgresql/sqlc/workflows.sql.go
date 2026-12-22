@@ -12,17 +12,18 @@ import (
 )
 
 const createWorkflow = `-- name: CreateWorkflow :one
-insert into workflows (user_id, title, description, note, meta)
-values ($1, $2, $3, $4, coalesce($5, '{}'::jsonb))
+insert into workflows (user_id, title, description, organization_id, note, meta)
+values ($1, $2, $3, $4, $5, coalesce($6, '{}'::jsonb))
 returning id, title, description, note, created_at, updated_at
 `
 
 type CreateWorkflowParams struct {
-	UserID      string      `json:"user_id"`
-	Title       string      `json:"title"`
-	Description pgtype.Text `json:"description"`
-	Note        pgtype.Text `json:"note"`
-	Meta        interface{} `json:"meta"`
+	UserID         string      `json:"user_id"`
+	Title          string      `json:"title"`
+	Description    pgtype.Text `json:"description"`
+	OrganizationID pgtype.Text `json:"organization_id"`
+	Note           pgtype.Text `json:"note"`
+	Meta           interface{} `json:"meta"`
 }
 
 type CreateWorkflowRow struct {
@@ -39,6 +40,7 @@ func (q *Queries) CreateWorkflow(ctx context.Context, arg CreateWorkflowParams) 
 		arg.UserID,
 		arg.Title,
 		arg.Description,
+		arg.OrganizationID,
 		arg.Note,
 		arg.Meta,
 	)
@@ -55,7 +57,7 @@ func (q *Queries) CreateWorkflow(ctx context.Context, arg CreateWorkflowParams) 
 }
 
 const getWorkflow = `-- name: GetWorkflow :one
-select w.id, w.title, w.description, w.note, w.meta, w.created_at, w.updated_at,
+select w.id, w.title, w.description, w.organization_id, w.note, w.meta, w.created_at, w.updated_at,
     count(j.id) as job_count
 from workflows w
 left join jobs j on j.workflow_id = w.id and j.is_deleted = false
@@ -69,14 +71,15 @@ type GetWorkflowParams struct {
 }
 
 type GetWorkflowRow struct {
-	ID          int64              `json:"id"`
-	Title       string             `json:"title"`
-	Description pgtype.Text        `json:"description"`
-	Note        pgtype.Text        `json:"note"`
-	Meta        map[string]any     `json:"meta"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
-	JobCount    int64              `json:"job_count"`
+	ID             int64              `json:"id"`
+	Title          string             `json:"title"`
+	Description    pgtype.Text        `json:"description"`
+	OrganizationID pgtype.Text        `json:"organization_id"`
+	Note           pgtype.Text        `json:"note"`
+	Meta           map[string]any     `json:"meta"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+	JobCount       int64              `json:"job_count"`
 }
 
 func (q *Queries) GetWorkflow(ctx context.Context, arg GetWorkflowParams) (GetWorkflowRow, error) {
@@ -86,6 +89,7 @@ func (q *Queries) GetWorkflow(ctx context.Context, arg GetWorkflowParams) (GetWo
 		&i.ID,
 		&i.Title,
 		&i.Description,
+		&i.OrganizationID,
 		&i.Note,
 		&i.Meta,
 		&i.CreatedAt,

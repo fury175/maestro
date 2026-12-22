@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/fury175/maestro/backend/internal/apperrors"
+	"github.com/fury175/maestro/backend/internal/auth"
 	"github.com/fury175/maestro/backend/internal/credentials"
 )
 
@@ -17,7 +18,8 @@ func NewHandler(service Service) *Handler {
 }
 
 func (h *Handler) CreateJob(ctx context.Context, args *CreateJobPayload) (*CreateJobResponse, error) {
-	res, err := h.service.CreateJob(ctx, *args)
+	userID := auth.UserID(ctx)
+	res, err := h.service.CreateJob(ctx, userID, *args)
 	if err != nil {
 		switch {
 		case errors.Is(err, credentials.ErrCredentialNotFound), errors.Is(err, ErrWorkflowNotFound):
@@ -31,7 +33,8 @@ func (h *Handler) CreateJob(ctx context.Context, args *CreateJobPayload) (*Creat
 }
 
 func (h *Handler) GetJob(ctx context.Context, args *GetJobParam) (*GetJobResponse, error) {
-	res, err := h.service.GetJob(ctx, *args)
+	userID := auth.UserID(ctx)
+	res, err := h.service.GetJob(ctx, userID, *args)
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrJobNotFound):
@@ -45,9 +48,10 @@ func (h *Handler) GetJob(ctx context.Context, args *GetJobParam) (*GetJobRespons
 }
 
 func (h *Handler) GetJobs(ctx context.Context, args *GetJobsParams) (*ListJobsResponse, error) {
+	userID := auth.UserID(ctx)
 	// links in the response are built from the current request URL
 	baseUrl := apperrors.GetHumaCtx(ctx).URL()
-	page, err := h.service.GetJobs(ctx, *args, &baseUrl)
+	page, err := h.service.GetJobs(ctx, userID, *args, &baseUrl)
 	if err != nil {
 		return nil, apperrors.InternalServerError(ctx, err)
 	}
@@ -56,7 +60,8 @@ func (h *Handler) GetJobs(ctx context.Context, args *GetJobsParams) (*ListJobsRe
 }
 
 func (h *Handler) DeleteJob(ctx context.Context, args *DeleteJobParam) (*DeleteJobResponse, error) {
-	if err := h.service.DeleteJob(ctx, *args); err != nil {
+	userID := auth.UserID(ctx)
+	if err := h.service.DeleteJob(ctx, userID, *args); err != nil {
 		switch {
 		case errors.Is(err, ErrJobNotFound):
 			return nil, apperrors.NotFoundError(ctx, err)
@@ -69,7 +74,8 @@ func (h *Handler) DeleteJob(ctx context.Context, args *DeleteJobParam) (*DeleteJ
 }
 
 func (h *Handler) UpdateJob(ctx context.Context, args *UpdateJobPayload) (*UpdateJobResponse, error) {
-	res, err := h.service.UpdateJob(ctx, *args)
+	userID := auth.UserID(ctx)
+	res, err := h.service.UpdateJob(ctx, userID, *args)
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrJobNotFound):
@@ -85,7 +91,8 @@ func (h *Handler) UpdateJob(ctx context.Context, args *UpdateJobPayload) (*Updat
 }
 
 func (h *Handler) RestoreJob(ctx context.Context, args *RestoreJobParam) (*RestoreJobResponse, error) {
-	if err := h.service.RestoreJob(ctx, *args); err != nil {
+	userID := auth.UserID(ctx)
+	if err := h.service.RestoreJob(ctx, userID, *args); err != nil {
 		switch {
 		case errors.Is(err, ErrJobNotFound):
 			return nil, apperrors.NotFoundError(ctx, err)
@@ -98,7 +105,8 @@ func (h *Handler) RestoreJob(ctx context.Context, args *RestoreJobParam) (*Resto
 }
 
 func (h *Handler) UpdateJobStatus(ctx context.Context, args *UpdateJobStatusPayload) (*UpdateJobStatusResponse, error) {
-	res, err := h.service.UpdateJobStatus(ctx, *args)
+	userID := auth.UserID(ctx)
+	res, err := h.service.UpdateJobStatus(ctx, userID, *args)
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrJobNotFound):
