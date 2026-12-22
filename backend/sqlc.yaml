@@ -1,0 +1,23 @@
+version: "2"
+sql:
+  - engine: "postgresql"
+    queries: "internal/adapters/postgresql/queries"
+    schema: "internal/adapters/postgresql/migrations"
+    gen:
+      go:
+        package: "repo"
+        out: "internal/adapters/postgresql/sqlc"
+        sql_package: "pgx/v5"
+        emit_json_tags: true
+        emit_interface: true
+        # pgx v5 scans and encodes jsonb as Go maps natively, so generated code
+        # replaces hand-rolled json.Unmarshal / json.Marshal in the services.
+        # The second entry covers nullable columns and narg params.
+        overrides:
+          - db_type: "jsonb"
+            go_type:
+              type: "map[string]any"
+          - db_type: "jsonb"
+            go_type:
+              type: "map[string]any"
+            nullable: true

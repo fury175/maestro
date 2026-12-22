@@ -1,0 +1,18 @@
+# Environment / secrets (never commit .env; .env.example is the template)
+.env
+
+# Build artifacts (air/go build output)
+bin/
+
+# Test & coverage artifacts
+*.test
+*.out
+coverage.*
+
+# Logs
+*.log
+
+# Local database files (use docker compose postgres instead)
+*.db
+*.sqlite
+*.sqlite3
