@@ -7,10 +7,11 @@ import (
 
 type CreateWorkflowPayload struct {
 	Body struct {
-		Title       string         `json:"title" minLength:"2"`
-		Description *string        `json:"description,omitempty"`
-		Note        *string        `json:"note,omitempty"`
-		Meta        map[string]any `json:"meta,omitempty"`
+		Title          string         `json:"title" minLength:"2"`
+		Description    *string        `json:"description,omitempty"`
+		OrganizationID *string        `json:"organization_id,omitempty"`
+		Note           *string        `json:"note,omitempty"`
+		Meta           map[string]any `json:"meta,omitempty"`
 	}
 }
 
@@ -24,14 +25,15 @@ type GetWorkflowParam struct {
 
 // GetWorkflowResult is a workflow with meta decoded into a JSON object.
 type GetWorkflowResult struct {
-	ID          int64              `json:"id"`
-	Title       string             `json:"title"`
-	Description *string            `json:"description"`
-	Note        *string            `json:"note"`
-	Meta        map[string]any     `json:"meta"`
-	JobCount    int64              `json:"job_count"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	ID             int64              `json:"id"`
+	Title          string             `json:"title"`
+	Description    *string            `json:"description"`
+	OrganizationID *string            `json:"organization_id"`
+	Note           *string            `json:"note"`
+	Meta           map[string]any     `json:"meta"`
+	JobCount       int64              `json:"job_count"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 }
 
 type GetWorkflowResponse struct {
@@ -80,13 +82,14 @@ type GetWorkflowsParams struct {
 // plus the live job count from the joined aggregate. Its json tags double
 // as the pagination cursor columns (id, created_at).
 type WorkflowListItem struct {
-	ID          int64              `json:"id"`
-	Title       string             `json:"title"`
-	Description pgtype.Text        `json:"description"`
-	Note        pgtype.Text        `json:"note"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
-	JobCount    int64              `json:"job_count"`
+	ID             int64              `json:"id"`
+	Title          string             `json:"title"`
+	Description    pgtype.Text        `json:"description"`
+	OrganizationID pgtype.Text        `json:"organization_id"`
+	Note           pgtype.Text        `json:"note"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+	JobCount       int64              `json:"job_count"`
 }
 
 type ListWorkflowsResponse struct {

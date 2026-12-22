@@ -19,13 +19,13 @@ var (
 )
 
 type Service interface {
-	GetCredentials(ctx context.Context, args GetCredentialsParams, baseURL *url.URL) (paginate.CursorPage[repo.GetCredentialRow], error)
-	CreateCredential(ctx context.Context, args CreateCredentialPayload) (repo.CreateCredentialRow, error)
-	GetCredential(ctx context.Context, args GetCredentialParam) (repo.GetCredentialRow, error)
-	UpdateCredential(ctx context.Context, args UpdateCredentialPayload) (repo.UpdateCredentialRow, error)
-	DeleteCredential(ctx context.Context, args DeleteCredentialParam) error
-	RestoreCredential(ctx context.Context, args RestoreCredentialParam) error
-	ValidateCredentials(ctx context.Context, ids []int64) error
+	GetCredentials(ctx context.Context, userID string, args GetCredentialsParams, baseURL *url.URL) (paginate.CursorPage[repo.GetCredentialRow], error)
+	CreateCredential(ctx context.Context, userID string, args CreateCredentialPayload) (repo.CreateCredentialRow, error)
+	GetCredential(ctx context.Context, userID string, args GetCredentialParam) (repo.GetCredentialRow, error)
+	UpdateCredential(ctx context.Context, userID string, args UpdateCredentialPayload) (repo.UpdateCredentialRow, error)
+	DeleteCredential(ctx context.Context, userID string, args DeleteCredentialParam) error
+	RestoreCredential(ctx context.Context, userID string, args RestoreCredentialParam) error
+	ValidateCredentials(ctx context.Context, userID string, ids []int64) error
 }
 
 type svc struct {
@@ -38,7 +38,7 @@ func NewService(repo repo.Querier, db *pgdb.PgxDB, cipher *crypto.Cipher) Servic
 	return &svc{repo: repo, db: db, cipher: cipher}
 }
 
-func (s *svc) GetCredentials(ctx context.Context, args GetCredentialsParams, baseURL *url.URL) (paginate.CursorPage[repo.GetCredentialRow], error) {
+func (s *svc) GetCredentials(ctx context.Context, userID string, args GetCredentialsParams, baseURL *url.URL) (paginate.CursorPage[repo.GetCredentialRow], error) {
 	where := "user_id = ? and is_deleted = false"
 	if args.Deleted {
 		where = "user_id = ? and is_deleted = true"
@@ -48,7 +48,7 @@ func (s *svc) GetCredentials(ctx context.Context, args GetCredentialsParams, bas
 		Table("credentials").
 		Model(repo.Credential{}).
 		Select("id", "name", "provider", "key_version", "created_at", "updated_at").
-		Where(where, "test-1")
+		Where(where, userID)
 
 	return pgdb.ListPage[repo.GetCredentialRow](ctx, s.db, b, pgdb.PageQuery{
 		Cursor:       args.Cursor,
@@ -59,14 +59,14 @@ func (s *svc) GetCredentials(ctx context.Context, args GetCredentialsParams, bas
 	}, baseURL)
 }
 
-func (s *svc) CreateCredential(ctx context.Context, args CreateCredentialPayload) (repo.CreateCredentialRow, error) {
+func (s *svc) CreateCredential(ctx context.Context, userID string, args CreateCredentialPayload) (repo.CreateCredentialRow, error) {
 	enc, err := s.cipher.Encrypt(args.Body.Secret)
 	if err != nil {
 		return repo.CreateCredentialRow{}, err
 	}
 
 	creds, err := s.repo.CreateCredential(ctx, repo.CreateCredentialParams{
-		UserID:   "test-1",
+		UserID:   userID,
 		Name:     args.Body.Name,
 		Provider: args.Body.Provider,
 		Secret:   []byte(enc),
@@ -80,10 +80,10 @@ func (s *svc) CreateCredential(ctx context.Context, args CreateCredentialPayload
 	return creds, nil
 }
 
-func (s *svc) GetCredential(ctx context.Context, args GetCredentialParam) (repo.GetCredentialRow, error) {
+func (s *svc) GetCredential(ctx context.Context, userID string, args GetCredentialParam) (repo.GetCredentialRow, error) {
 	row, err := s.repo.GetCredential(ctx, repo.GetCredentialParams{
 		ID:     args.Id,
-		UserID: "test-1", // TODO: real user context once auth lands
+		UserID: userID,
 	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -95,7 +95,7 @@ func (s *svc) GetCredential(ctx context.Context, args GetCredentialParam) (repo.
 	return row, nil
 }
 
-func (s *svc) UpdateCredential(ctx context.Context, args UpdateCredentialPayload) (repo.UpdateCredentialRow, error) {
+func (s *svc) UpdateCredential(ctx context.Context, userID string, args UpdateCredentialPayload) (repo.UpdateCredentialRow, error) {
 	enc, err := s.cipher.Encrypt(args.Body.Secret)
 	if err != nil {
 		return repo.UpdateCredentialRow{}, err
@@ -107,7 +107,7 @@ func (s *svc) UpdateCredential(ctx context.Context, args UpdateCredentialPayload
 		Secret:     []byte(enc),
 		KeyVersion: 1, // TODO: current key version once rotation lands
 		ID:         args.Id,
-		UserID:     "test-1",
+		UserID:     userID,
 	})
 	if err != nil {
 		switch {
@@ -123,7 +123,7 @@ func (s *svc) UpdateCredential(ctx context.Context, args UpdateCredentialPayload
 	return row, nil
 }
 
-func (s *svc) DeleteCredential(ctx context.Context, args DeleteCredentialParam) error {
+func (s *svc) DeleteCredential(ctx context.Context, userID string, args DeleteCredentialParam) error {
 	var (
 		rows int64
 		err  error
@@ -131,12 +131,12 @@ func (s *svc) DeleteCredential(ctx context.Context, args DeleteCredentialParam) 
 	if args.Hard {
 		rows, err = s.repo.HardDeleteCredential(ctx, repo.HardDeleteCredentialParams{
 			ID:     args.Id,
-			UserID: "test-1",
+			UserID: userID,
 		})
 	} else {
 		rows, err = s.repo.SoftDeleteCredential(ctx, repo.SoftDeleteCredentialParams{
 			ID:     args.Id,
-			UserID: "test-1",
+			UserID: userID,
 		})
 	}
 	if err != nil {
@@ -152,10 +152,10 @@ func (s *svc) DeleteCredential(ctx context.Context, args DeleteCredentialParam) 
 	return nil
 }
 
-func (s *svc) RestoreCredential(ctx context.Context, args RestoreCredentialParam) error {
+func (s *svc) RestoreCredential(ctx context.Context, userID string, args RestoreCredentialParam) error {
 	rows, err := s.repo.RestoreCredential(ctx, repo.RestoreCredentialParams{
 		ID:     args.Id,
-		UserID: "test-1",
+		UserID: userID,
 	})
 	if err != nil {
 		// another active credential already owns this name
@@ -170,13 +170,13 @@ func (s *svc) RestoreCredential(ctx context.Context, args RestoreCredentialParam
 	return nil
 }
 
-func (s *svc) ValidateCredentials(ctx context.Context, ids []int64) error {
+func (s *svc) ValidateCredentials(ctx context.Context, userID string, ids []int64) error {
 	if len(ids) == 0 {
 		return nil
 	}
 	found, err := s.repo.ListCredentialsByIds(ctx, repo.ListCredentialsByIdsParams{
 		CredentialIds: ids,
-		UserID:        "test-1", // TODO: real user context once auth lands
+		UserID:        userID,
 	})
 	if err != nil {
 		return err

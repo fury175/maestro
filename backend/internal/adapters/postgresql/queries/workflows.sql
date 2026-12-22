@@ -1,10 +1,10 @@
 -- name: CreateWorkflow :one
-insert into workflows (user_id, title, description, note, meta)
-values (@user_id, @title, @description, @note, coalesce(@meta, '{}'::jsonb))
+insert into workflows (user_id, title, description, organization_id, note, meta)
+values (@user_id, @title, @description, @organization_id, @note, coalesce(@meta, '{}'::jsonb))
 returning id, title, description, note, created_at, updated_at;
 
 -- name: GetWorkflow :one
-select w.id, w.title, w.description, w.note, w.meta, w.created_at, w.updated_at,
+select w.id, w.title, w.description, w.organization_id, w.note, w.meta, w.created_at, w.updated_at,
     count(j.id) as job_count
 from workflows w
 left join jobs j on j.workflow_id = w.id and j.is_deleted = false

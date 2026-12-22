@@ -22,13 +22,13 @@ var (
 )
 
 type Service interface {
-	CreateJob(ctx context.Context, args CreateJobPayload) (GetJobResult, error)
-	GetJob(ctx context.Context, args GetJobParam) (GetJobResult, error)
-	GetJobs(ctx context.Context, args GetJobsParams, baseURL *url.URL) (paginate.CursorPage[repo.GetJobRow], error)
-	UpdateJob(ctx context.Context, args UpdateJobPayload) (GetJobResult, error)
-	UpdateJobStatus(ctx context.Context, args UpdateJobStatusPayload) (GetJobResult, error)
-	DeleteJob(ctx context.Context, args DeleteJobParam) error
-	RestoreJob(ctx context.Context, args RestoreJobParam) error
+	CreateJob(ctx context.Context, userID string, args CreateJobPayload) (GetJobResult, error)
+	GetJob(ctx context.Context, userID string, args GetJobParam) (GetJobResult, error)
+	GetJobs(ctx context.Context, userID string, args GetJobsParams, baseURL *url.URL) (paginate.CursorPage[repo.GetJobRow], error)
+	UpdateJob(ctx context.Context, userID string, args UpdateJobPayload) (GetJobResult, error)
+	UpdateJobStatus(ctx context.Context, userID string, args UpdateJobStatusPayload) (GetJobResult, error)
+	DeleteJob(ctx context.Context, userID string, args DeleteJobParam) error
+	RestoreJob(ctx context.Context, userID string, args RestoreJobParam) error
 }
 
 type svc struct {
@@ -41,7 +41,7 @@ func NewService(q repo.Querier, db *pgdb.PgxDB, creds credentials.Service) Servi
 	return &svc{repo: q, db: db, creds: creds}
 }
 
-func (s *svc) GetJobs(ctx context.Context, args GetJobsParams, baseURL *url.URL) (paginate.CursorPage[repo.GetJobRow], error) {
+func (s *svc) GetJobs(ctx context.Context, userID string, args GetJobsParams, baseURL *url.URL) (paginate.CursorPage[repo.GetJobRow], error) {
 	where := "user_id = ? and workflow_id = ? and is_deleted = false"
 	if args.Deleted {
 		where = "user_id = ? and workflow_id = ? and is_deleted = true"
@@ -51,7 +51,7 @@ func (s *svc) GetJobs(ctx context.Context, args GetJobsParams, baseURL *url.URL)
 		Table("jobs").
 		Model(repo.Job{}).
 		Select("id", "workflow_id", "title", "status", "payload", "result", "retries", "created_at", "updated_at").
-		Where(where, "test-1", args.Id)
+		Where(where, userID, args.Id)
 
 	return pgdb.ListPage[repo.GetJobRow](ctx, s.db, b, pgdb.PageQuery{
 		Cursor:       args.Cursor,
@@ -62,9 +62,9 @@ func (s *svc) GetJobs(ctx context.Context, args GetJobsParams, baseURL *url.URL)
 	}, baseURL)
 }
 
-func (s *svc) CreateJob(ctx context.Context, args CreateJobPayload) (GetJobResult, error) {
+func (s *svc) CreateJob(ctx context.Context, userID string, args CreateJobPayload) (GetJobResult, error) {
 	credentialIds := dedupe(args.Body.CredentialIds)
-	if err := s.creds.ValidateCredentials(ctx, credentialIds); err != nil {
+	if err := s.creds.ValidateCredentials(ctx, userID, credentialIds); err != nil {
 		return GetJobResult{}, err
 	}
 
@@ -73,7 +73,7 @@ func (s *svc) CreateJob(ctx context.Context, args CreateJobPayload) (GetJobResul
 		// the FK alone would accept a soft-deleted or another user's workflow
 		rows, err := q.ValidateWorkflow(ctx, repo.ValidateWorkflowParams{
 			ID:     args.Body.WorkflowId,
-			UserID: "test-1",
+			UserID: userID,
 		})
 		if err != nil {
 			return err
@@ -84,7 +84,7 @@ func (s *svc) CreateJob(ctx context.Context, args CreateJobPayload) (GetJobResul
 
 		created, err := q.CreateJob(ctx, repo.CreateJobParams{
 			WorkflowID: args.Body.WorkflowId,
-			UserID:     "test-1",
+			UserID:     userID,
 			Title:      args.Body.Title,
 			Payload:    args.Body.Payload,
 		})
@@ -115,13 +115,13 @@ func (s *svc) CreateJob(ctx context.Context, args CreateJobPayload) (GetJobResul
 		return GetJobResult{}, err
 	}
 
-	return s.GetJob(ctx, GetJobParam{Id: jobID})
+	return s.GetJob(ctx, userID, GetJobParam{Id: jobID})
 }
 
-func (s *svc) GetJob(ctx context.Context, args GetJobParam) (GetJobResult, error) {
+func (s *svc) GetJob(ctx context.Context, userID string, args GetJobParam) (GetJobResult, error) {
 	row, err := s.repo.GetJob(ctx, repo.GetJobParams{
 		ID:     args.Id,
-		UserID: "test-1",
+		UserID: userID,
 	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -152,7 +152,7 @@ func (s *svc) GetJob(ctx context.Context, args GetJobParam) (GetJobResult, error
 	}, nil
 }
 
-func (s *svc) DeleteJob(ctx context.Context, args DeleteJobParam) error {
+func (s *svc) DeleteJob(ctx context.Context, userID string, args DeleteJobParam) error {
 	var (
 		rows int64
 		err  error
@@ -160,12 +160,12 @@ func (s *svc) DeleteJob(ctx context.Context, args DeleteJobParam) error {
 	if args.Hard {
 		rows, err = s.repo.HardDeleteJob(ctx, repo.HardDeleteJobParams{
 			ID:     args.Id,
-			UserID: "test-1",
+			UserID: userID,
 		})
 	} else {
 		rows, err = s.repo.SoftDeleteJob(ctx, repo.SoftDeleteJobParams{
 			ID:     args.Id,
-			UserID: "test-1",
+			UserID: userID,
 		})
 	}
 	if err != nil {
@@ -177,7 +177,7 @@ func (s *svc) DeleteJob(ctx context.Context, args DeleteJobParam) error {
 	return nil
 }
 
-func (s *svc) UpdateJob(ctx context.Context, args UpdateJobPayload) (GetJobResult, error) {
+func (s *svc) UpdateJob(ctx context.Context, userID string, args UpdateJobPayload) (GetJobResult, error) {
 	if args.Body.Title == nil && args.Body.Payload == nil && args.Body.CredentialIds == nil {
 		return GetJobResult{}, ErrNoUpdateFields
 	}
@@ -185,7 +185,7 @@ func (s *svc) UpdateJob(ctx context.Context, args UpdateJobPayload) (GetJobResul
 	credentialIds := args.Body.CredentialIds
 	if credentialIds != nil {
 		credentialIds = dedupe(credentialIds)
-		if err := s.creds.ValidateCredentials(ctx, credentialIds); err != nil {
+		if err := s.creds.ValidateCredentials(ctx, userID, credentialIds); err != nil {
 			return GetJobResult{}, err
 		}
 	}
@@ -198,7 +198,7 @@ func (s *svc) UpdateJob(ctx context.Context, args UpdateJobPayload) (GetJobResul
 	err := s.db.WithTransaction(ctx, func(q repo.Querier) error {
 		if _, err := q.UpdateJob(ctx, repo.UpdateJobParams{
 			ID:      args.Id,
-			UserID:  "test-1",
+			UserID:  userID,
 			Title:   title,
 			Payload: args.Body.Payload,
 		}); err != nil {
@@ -231,20 +231,20 @@ func (s *svc) UpdateJob(ctx context.Context, args UpdateJobPayload) (GetJobResul
 		return GetJobResult{}, err
 	}
 
-	return s.GetJob(ctx, GetJobParam{Id: args.Id})
+	return s.GetJob(ctx, userID, GetJobParam{Id: args.Id})
 }
 
-func (s *svc) UpdateJobStatus(ctx context.Context, args UpdateJobStatusPayload) (GetJobResult, error) {
+func (s *svc) UpdateJobStatus(ctx context.Context, userID string, args UpdateJobStatusPayload) (GetJobResult, error) {
 	_, err := s.repo.UpdateJobStatus(ctx, repo.UpdateJobStatusParams{
 		ID:     args.Id,
-		UserID: "test-1",
+		UserID: userID,
 		Status: repo.JobStatus(args.Body.Status),
 	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			current, err := s.repo.GetJob(ctx, repo.GetJobParams{
 				ID:     args.Id,
-				UserID: "test-1",
+				UserID: userID,
 			})
 			if err != nil {
 				if errors.Is(err, pgx.ErrNoRows) {
@@ -256,13 +256,13 @@ func (s *svc) UpdateJobStatus(ctx context.Context, args UpdateJobStatusPayload) 
 		}
 		return GetJobResult{}, err
 	}
-	return s.GetJob(ctx, GetJobParam{Id: args.Id})
+	return s.GetJob(ctx, userID, GetJobParam{Id: args.Id})
 }
 
-func (s *svc) RestoreJob(ctx context.Context, args RestoreJobParam) error {
+func (s *svc) RestoreJob(ctx context.Context, userID string, args RestoreJobParam) error {
 	rows, err := s.repo.RestoreJob(ctx, repo.RestoreJobParams{
 		ID:     args.Id,
-		UserID: "test-1",
+		UserID: userID,
 	})
 	if err != nil {
 		return err

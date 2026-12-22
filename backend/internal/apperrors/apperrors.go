@@ -2,6 +2,7 @@ package apperrors
 
 import (
 	"context"
+	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/fury175/maestro/backend/internal/logger"
@@ -26,11 +27,14 @@ func log() *zap.SugaredLogger {
 
 func logFields(ctx context.Context, err error) []any {
 	// Outside a huma request (workers, cron, background jobs) there is no huma ctx
-	method, path := "-", "-"
 	if humaCtx := GetHumaCtx(ctx); humaCtx != nil {
-		method, path = humaCtx.Method(), humaCtx.URL().Path
+		return humaCtxFields(humaCtx, err)
 	}
-	return []any{"method", method, "path", path, "error", err.Error()}
+	return []any{"method", "-", "path", "-", "error", err.Error()}
+}
+
+func humaCtxFields(ctx huma.Context, err error) []any {
+	return []any{"method", ctx.Method(), "path", ctx.URL().Path, "error", err.Error()}
 }
 
 func InternalServerError(ctx context.Context, error error) error {
@@ -56,4 +60,14 @@ func UnprocessableEntityError(ctx context.Context, err error) error {
 func UnauthorizedAccessError(ctx context.Context, err error) error {
 	log().Warnw("unauthorized access", logFields(ctx, err)...)
 	return huma.Error401Unauthorized(err.Error())
+}
+
+// Middleware can't return errors to huma the way handlers do, so these write
+func AbortUnauthorized(api huma.API, ctx huma.Context, msg string) {
+	huma.WriteErr(api, ctx, http.StatusUnauthorized, msg)
+}
+
+// AbortInternalServerError writes a generic 500.
+func AbortInternalServerError(api huma.API, ctx huma.Context) {
+	huma.WriteErr(api, ctx, http.StatusInternalServerError, "something went wrong, try again")
 }

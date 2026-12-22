@@ -9,6 +9,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/fury175/maestro/backend/internal/apperrors"
+	"github.com/fury175/maestro/backend/internal/auth"
 	"github.com/fury175/maestro/backend/internal/credentials"
 	"github.com/fury175/maestro/backend/internal/jobs"
 	"github.com/fury175/maestro/backend/internal/logger"
@@ -45,36 +46,39 @@ func (app *application) mount() http.Handler {
 	api.UseMiddleware(apperrors.Middleware)
 	prefix := huma.NewGroup(api, "/api/v1")
 
-	huma.Get(prefix, "/health", app.healthCheckHandler, huma.OperationTags("ops"))
+	// every route below requires a verified JWT from the auth service
+	protected := huma.NewGroup(prefix)
+	protected.UseMiddleware(auth.AuthMiddleware(api))
+	huma.Get(protected, "/health", app.healthCheckHandler, huma.OperationTags("ops"))
 
 	// credentials
 	credSvc := credentials.NewService(app.db.Queries(), app.db, app.cipher)
 	credHandler := credentials.NewHandler(credSvc)
-	huma.Post(prefix, "/credentials", credHandler.CreateCredential, huma.OperationTags("credentials"), statusCreated)
-	huma.Get(prefix, "/credentials", credHandler.GetCredentials, huma.OperationTags("credentials"))
-	huma.Get(prefix, "/credentials/{id}", credHandler.GetCredential, huma.OperationTags("credentials"))
-	huma.Put(prefix, "/credentials/{id}", credHandler.UpdateCredential, huma.OperationTags("credentials"))
-	huma.Delete(prefix, "/credentials/{id}", credHandler.DeleteCredential, huma.OperationTags("credentials"))
-	huma.Post(prefix, "/credentials/{id}/restore", credHandler.RestoreCredential, huma.OperationTags("credentials"))
+	huma.Post(protected, "/credentials", credHandler.CreateCredential, huma.OperationTags("credentials"), statusCreated)
+	huma.Get(protected, "/credentials", credHandler.GetCredentials, huma.OperationTags("credentials"))
+	huma.Get(protected, "/credentials/{id}", credHandler.GetCredential, huma.OperationTags("credentials"))
+	huma.Put(protected, "/credentials/{id}", credHandler.UpdateCredential, huma.OperationTags("credentials"))
+	huma.Delete(protected, "/credentials/{id}", credHandler.DeleteCredential, huma.OperationTags("credentials"))
+	huma.Post(protected, "/credentials/{id}/restore", credHandler.RestoreCredential, huma.OperationTags("credentials"))
 
 	// workflows
 	wfHandler := workflows.NewHandler(workflows.NewService(app.db.Queries(), app.db))
-	huma.Post(prefix, "/workflows", wfHandler.CreateWorkflow, huma.OperationTags("workflows"), statusCreated)
-	huma.Get(prefix, "/workflows", wfHandler.GetWorkflows, huma.OperationTags("workflows"))
-	huma.Get(prefix, "/workflows/{id}", wfHandler.GetWorkflow, huma.OperationTags("workflows"))
-	huma.Put(prefix, "/workflows/{id}", wfHandler.UpdateWorkflow, huma.OperationTags("workflows"))
-	huma.Post(prefix, "/workflows/{id}/restore", wfHandler.RestoreWorkflow, huma.OperationTags("workflows"))
-	huma.Delete(prefix, "/workflows/{id}", wfHandler.DeleteWorkflow, huma.OperationTags("workflows"))
+	huma.Post(protected, "/workflows", wfHandler.CreateWorkflow, huma.OperationTags("workflows"), statusCreated)
+	huma.Get(protected, "/workflows", wfHandler.GetWorkflows, huma.OperationTags("workflows"))
+	huma.Get(protected, "/workflows/{id}", wfHandler.GetWorkflow, huma.OperationTags("workflows"))
+	huma.Put(protected, "/workflows/{id}", wfHandler.UpdateWorkflow, huma.OperationTags("workflows"))
+	huma.Post(protected, "/workflows/{id}/restore", wfHandler.RestoreWorkflow, huma.OperationTags("workflows"))
+	huma.Delete(protected, "/workflows/{id}", wfHandler.DeleteWorkflow, huma.OperationTags("workflows"))
 
 	// jobs
 	jobHandler := jobs.NewHandler(jobs.NewService(app.db.Queries(), app.db, credSvc))
-	huma.Get(prefix, "/workflows/{id}/jobs", jobHandler.GetJobs, huma.OperationTags("jobs"))
-	huma.Post(prefix, "/jobs", jobHandler.CreateJob, huma.OperationTags("jobs"), statusCreated)
-	huma.Get(prefix, "/jobs/{id}", jobHandler.GetJob, huma.OperationTags("jobs"))
-	huma.Patch(prefix, "/jobs/{id}", jobHandler.UpdateJob, huma.OperationTags("jobs"))
-	huma.Post(prefix, "/jobs/{id}/restore", jobHandler.RestoreJob, huma.OperationTags("jobs"))
-	huma.Patch(prefix, "/jobs/{id}/status", jobHandler.UpdateJobStatus, huma.OperationTags("jobs"))
-	huma.Delete(prefix, "/jobs/{id}", jobHandler.DeleteJob, huma.OperationTags("jobs"))
+	huma.Get(protected, "/workflows/{id}/jobs", jobHandler.GetJobs, huma.OperationTags("jobs"))
+	huma.Post(protected, "/jobs", jobHandler.CreateJob, huma.OperationTags("jobs"), statusCreated)
+	huma.Get(protected, "/jobs/{id}", jobHandler.GetJob, huma.OperationTags("jobs"))
+	huma.Patch(protected, "/jobs/{id}", jobHandler.UpdateJob, huma.OperationTags("jobs"))
+	huma.Post(protected, "/jobs/{id}/restore", jobHandler.RestoreJob, huma.OperationTags("jobs"))
+	huma.Patch(protected, "/jobs/{id}/status", jobHandler.UpdateJobStatus, huma.OperationTags("jobs"))
+	huma.Delete(protected, "/jobs/{id}", jobHandler.DeleteJob, huma.OperationTags("jobs"))
 
 	return r
 }

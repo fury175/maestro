@@ -4,6 +4,7 @@ create table if not exists workflows (
     user_id     text not null,
     title       text not null,
     description text,
+    organization_id text,
     note        text,
     meta        jsonb not null default '{}',
     is_deleted  boolean not null default false,

@@ -18,12 +18,12 @@ var (
 )
 
 type Service interface {
-	CreateWorkflow(ctx context.Context, args CreateWorkflowPayload) (GetWorkflowResult, error)
-	GetWorkflow(ctx context.Context, args GetWorkflowParam) (GetWorkflowResult, error)
-	GetWorkflows(ctx context.Context, args GetWorkflowsParams, baseURL *url.URL) (paginate.CursorPage[WorkflowListItem], error)
-	UpdateWorkflow(ctx context.Context, args UpdateWorkflowPayload) (GetWorkflowResult, error)
-	DeleteWorkflow(ctx context.Context, args DeleteWorkflowParam) error
-	RestoreWorkflow(ctx context.Context, args RestoreWorkflowParam) error
+	CreateWorkflow(ctx context.Context, userID string, args CreateWorkflowPayload) (GetWorkflowResult, error)
+	GetWorkflow(ctx context.Context, userID string, args GetWorkflowParam) (GetWorkflowResult, error)
+	GetWorkflows(ctx context.Context, userID string, args GetWorkflowsParams, baseURL *url.URL) (paginate.CursorPage[WorkflowListItem], error)
+	UpdateWorkflow(ctx context.Context, userID string, args UpdateWorkflowPayload) (GetWorkflowResult, error)
+	DeleteWorkflow(ctx context.Context, userID string, args DeleteWorkflowParam) error
+	RestoreWorkflow(ctx context.Context, userID string, args RestoreWorkflowParam) error
 }
 
 type svc struct {
@@ -35,7 +35,7 @@ func NewService(repo repo.Querier, db *pgdb.PgxDB) Service {
 	return &svc{repo: repo, db: db}
 }
 
-func (s *svc) GetWorkflows(ctx context.Context, args GetWorkflowsParams, baseURL *url.URL) (paginate.CursorPage[WorkflowListItem], error) {
+func (s *svc) GetWorkflows(ctx context.Context, userID string, args GetWorkflowsParams, baseURL *url.URL) (paginate.CursorPage[WorkflowListItem], error) {
 	where := "user_id = ? and is_deleted = false"
 	if args.Deleted {
 		where = "user_id = ? and is_deleted = true"
@@ -44,9 +44,9 @@ func (s *svc) GetWorkflows(ctx context.Context, args GetWorkflowsParams, baseURL
 	b := paginate.NewBuilder().
 		Table("workflows").
 		Model(repo.Workflow{}).
-		Select("id", "title", "description", "note", "created_at", "updated_at", "coalesce(jc.job_count, 0) as job_count").
+		Select("id", "title", "description", "organization_id", "note", "created_at", "updated_at", "coalesce(jc.job_count, 0) as job_count").
 		LeftJoin("(select workflow_id, count(*) as job_count from jobs where is_deleted = false group by workflow_id) as jc", "jc.workflow_id = workflows.id").
-		Where(where, "test-1")
+		Where(where, userID)
 
 	return pgdb.ListPage[WorkflowListItem](ctx, s.db, b, pgdb.PageQuery{
 		Cursor:       args.Cursor,
@@ -57,24 +57,25 @@ func (s *svc) GetWorkflows(ctx context.Context, args GetWorkflowsParams, baseURL
 	}, baseURL)
 }
 
-func (s *svc) CreateWorkflow(ctx context.Context, args CreateWorkflowPayload) (GetWorkflowResult, error) {
+func (s *svc) CreateWorkflow(ctx context.Context, userID string, args CreateWorkflowPayload) (GetWorkflowResult, error) {
 	row, err := s.repo.CreateWorkflow(ctx, repo.CreateWorkflowParams{
-		UserID:      "test-1",
-		Title:       args.Body.Title,
-		Description: toPgText(args.Body.Description),
-		Note:        toPgText(args.Body.Note),
-		Meta:        args.Body.Meta,
+		UserID:         userID,
+		Title:          args.Body.Title,
+		Description:    toPgText(args.Body.Description),
+		OrganizationID: toPgText(args.Body.OrganizationID),
+		Note:           toPgText(args.Body.Note),
+		Meta:           args.Body.Meta,
 	})
 	if err != nil {
 		return GetWorkflowResult{}, err
 	}
-	return s.GetWorkflow(ctx, GetWorkflowParam{Id: row.ID})
+	return s.GetWorkflow(ctx, userID, GetWorkflowParam{Id: row.ID})
 }
 
-func (s *svc) GetWorkflow(ctx context.Context, args GetWorkflowParam) (GetWorkflowResult, error) {
+func (s *svc) GetWorkflow(ctx context.Context, userID string, args GetWorkflowParam) (GetWorkflowResult, error) {
 	row, err := s.repo.GetWorkflow(ctx, repo.GetWorkflowParams{
 		ID:     args.Id,
-		UserID: "test-1",
+		UserID: userID,
 	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -84,18 +85,19 @@ func (s *svc) GetWorkflow(ctx context.Context, args GetWorkflowParam) (GetWorkfl
 	}
 
 	return GetWorkflowResult{
-		ID:          row.ID,
-		Title:       row.Title,
-		Description: fromPgText(row.Description),
-		Note:        fromPgText(row.Note),
-		Meta:        row.Meta,
-		JobCount:    row.JobCount,
-		CreatedAt:   row.CreatedAt,
-		UpdatedAt:   row.UpdatedAt,
+		ID:             row.ID,
+		Title:          row.Title,
+		Description:    fromPgText(row.Description),
+		OrganizationID: fromPgText(row.OrganizationID),
+		Note:           fromPgText(row.Note),
+		Meta:           row.Meta,
+		JobCount:       row.JobCount,
+		CreatedAt:      row.CreatedAt,
+		UpdatedAt:      row.UpdatedAt,
 	}, nil
 }
 
-func (s *svc) DeleteWorkflow(ctx context.Context, args DeleteWorkflowParam) error {
+func (s *svc) DeleteWorkflow(ctx context.Context, userID string, args DeleteWorkflowParam) error {
 	var (
 		rows int64
 		err  error
@@ -103,12 +105,12 @@ func (s *svc) DeleteWorkflow(ctx context.Context, args DeleteWorkflowParam) erro
 	if args.Hard {
 		rows, err = s.repo.HardDeleteWorkflow(ctx, repo.HardDeleteWorkflowParams{
 			ID:     args.Id,
-			UserID: "test-1",
+			UserID: userID,
 		})
 	} else {
 		rows, err = s.repo.SoftDeleteWorkflow(ctx, repo.SoftDeleteWorkflowParams{
 			ID:     args.Id,
-			UserID: "test-1",
+			UserID: userID,
 		})
 	}
 	if err != nil {
@@ -124,10 +126,10 @@ func (s *svc) DeleteWorkflow(ctx context.Context, args DeleteWorkflowParam) erro
 	return nil
 }
 
-func (s *svc) UpdateWorkflow(ctx context.Context, args UpdateWorkflowPayload) (GetWorkflowResult, error) {
+func (s *svc) UpdateWorkflow(ctx context.Context, userID string, args UpdateWorkflowPayload) (GetWorkflowResult, error) {
 	row, err := s.repo.UpdateWorkflow(ctx, repo.UpdateWorkflowParams{
 		ID:          args.Id,
-		UserID:      "test-1",
+		UserID:      userID,
 		Title:       args.Body.Title,
 		Description: toPgText(args.Body.Description),
 		Note:        toPgText(args.Body.Note),
@@ -140,13 +142,13 @@ func (s *svc) UpdateWorkflow(ctx context.Context, args UpdateWorkflowPayload) (G
 		return GetWorkflowResult{}, err
 	}
 
-	return s.GetWorkflow(ctx, GetWorkflowParam{Id: row.ID})
+	return s.GetWorkflow(ctx, userID, GetWorkflowParam{Id: row.ID})
 }
 
-func (s *svc) RestoreWorkflow(ctx context.Context, args RestoreWorkflowParam) error {
+func (s *svc) RestoreWorkflow(ctx context.Context, userID string, args RestoreWorkflowParam) error {
 	rows, err := s.repo.RestoreWorkflow(ctx, repo.RestoreWorkflowParams{
 		ID:     args.Id,
-		UserID: "test-1",
+		UserID: userID,
 	})
 	if err != nil {
 		return err
